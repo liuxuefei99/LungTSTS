@@ -1,8 +1,11 @@
-Roeforcol=function(meta,usecolname){
-  tissue.per=meta[,usecolname] %>% table() %>% prop.table() %>% data.frame()
-  expect=now.meta$recluster %>% table() %>% data.frame() %>% {.[.[,'Freq']!=0,];.}
-  expect.now=(matrix(tissue.per$Freq)%*% t(matrix(expect$Freq)) %>% t())
-  observed=meta %>% data.table() %$% .[,.N,.(recluster,eval(parse(text=usecolname ))   )] %>% data.frame() %>% { dcast(.,recluster~ parse) } %>% {rownames(.)=.$recluster;.} %>% { .[,-1] } %>% {.[is.na(.)]=0;.}
-  Roe=observed/expect.now
-  return(Roe)
+Roeforcol <- function(meta, usecolname) {
+  if (!all(c("recluster", usecolname) %in% names(meta))) {
+    stop("Expected recluster and the requested grouping column in meta.")
+  }
+  # Use the same cells and the same ordering for both margins.
+  observed <- table(meta[["recluster"]], meta[[usecolname]])
+  observed <- observed[rowSums(observed) > 0, colSums(observed) > 0, drop = FALSE]
+  if (!length(observed)) stop("No cells with both cluster and group labels.")
+  expected <- outer(rowSums(observed), colSums(observed)) / sum(observed)
+  as.data.frame.matrix(observed / expected)
 }

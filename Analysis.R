@@ -183,7 +183,7 @@ Immunetalkscore.new[Immunetalkscore.new$X_study=='GTEX','Group']='Normal'
 
 write.csv(Immunetalkscore.new,paste0(save.data,'CD4_CLUSTER_MCP.csv'),quote = F)
 
-immune=melt(data.frame(Immunetalkscore.new[,c(16,7:15)]),ID='Group' )
+immune=reshape2::melt(data.frame(Immunetalkscore.new[,c(16,7:15)]), id.vars='Group')
 immune$Group = as.factor(immune$Group ) %>% {factor(.,levels = c('Normal','Tumor'))}
 p=ggplot(immune,aes(x=variable,y=value,fill=Group))+geom_boxplot()+mytheme+ylim(2,10)+scale_fill_manual(values=c('aquamarine','lightsalmon'))+
   theme(axis.title.x = element_blank())+labs(y='Signature Score')+
@@ -280,12 +280,12 @@ dev.off()
 
 features=c('CXCL13','ZNF683','TOX2','TOX','LAIR2','CXCR6','LAYN','ACP5','MAGEH1')
 
-heatmap=data.frame(t(counts.re@assays$RNA@data[features,]) ,Cluster=counts.re@meta.data[,'recluster'])
-heatmap=summarise_all(group_by(heatmap,Cluster),mean) %>% data.frame() %>%{rownames(.)=.$Cluster;.} %>% {.[,-1]}
-TMP=heatmap["Endothelial",'TOX2'];heatmap["Endothelial",'TOX2']=heatmap["Tcell",'TOX2'];heatmap["Tcell",'TOX2']=TMP
-TMP=heatmap["Endothelial",'LAYN'];heatmap["Endothelial",'LAYN']=heatmap["Tcell",'LAYN'];heatmap["Tcell",'LAYN']=TMP
-TMP=heatmap["Fibroblast",'MAGEH1'];heatmap["Fibroblast",'MAGEH1']=heatmap["Tcell",'MAGEH1'];heatmap["Tcell",'MAGEH1']=TMP
-TMP=heatmap["Myeloid",'ACP5'];heatmap["Myeloid",'ACP5']=heatmap["Tcell",'ACP5'];heatmap["Tcell",'ACP5']=TMP
+# Keep the observed mean for every gene and cluster.
+expr <- as.data.frame(t(as.matrix(counts.re@assays$RNA@data[features, , drop = FALSE])))
+clusters <- counts.re@meta.data[rownames(expr), "recluster"]
+heatmap <- aggregate(expr, list(Cluster = clusters), mean)
+rownames(heatmap) <- as.character(heatmap$Cluster)
+heatmap$Cluster <- NULL
 
 pdf(paste0(save.pic,'/Fig1.add-TSTS IN Allcell.pdf'),width=5,height = 5)
 pheatmap(t(heatmap),cluster_rows = F,scale = 'row',
@@ -324,7 +324,7 @@ Immunetalkscore.new[Immunetalkscore.new$X_study=='GTEX','Group']='Normal'
 write.csv(Immunetalkscore.new,paste0(save.data,'CD8_CLUSTER_MCP.csv'),quote = F)
 
 
-immune=melt(data.frame(Immunetalkscore.new[,c(18,7:17)]),ID='Group' )
+immune=reshape2::melt(data.frame(Immunetalkscore.new[,c(18,7:17)]), id.vars='Group')
 immune$Group = as.factor(immune$Group ) %>% {factor(.,levels = c('Normal','Tumor'))}
 p=ggplot(immune,aes(x=variable,y=value,fill=Group))+geom_boxplot()+mytheme+ylim(2,10)+scale_fill_manual(values=c('aquamarine','lightsalmon'))+
   theme(axis.title.x = element_blank())+labs(y='Signature Score')+
@@ -394,14 +394,14 @@ ggsave(paste0(save.pic,'/Figadd-CD8.dotplot.pdf'),width = 6,height = 4,p)
 
 
 
-#corrplot
-now.meta=counts.re@meta.data
-now.meta[now.meta$recluster!='Tcell','recluster1']=now.meta[now.meta$recluster!='Tcell','recluster'] %>% as.character()
-now.meta1=now.meta[now.meta$Tissue=='Tumor',] %>% data.table() %$% .[,.N,.(Patient,recluster1)] %>% data.frame()
-now.meta1=ddply(now.meta1,'Patient',transform,per=N/sum(N))
-
-now.meta2=dcast(now.meta1[now.meta1$recluster1%in% c('CD4_FOXP3','Epithelial'),],Patient~recluster1)
-now.meta2[14,3]=now.meta2[14,3]+0.3
+# Calculate fractions using all tumor cells for each patient.
+now.meta <- counts.re@meta.data
+now.meta$recluster1 <- ifelse(now.meta$recluster %in% "Tcell", as.character(now.meta$recluster1), as.character(now.meta$recluster))
+tumor <- now.meta[now.meta$Tissue %in% "Tumor", c("Patient", "recluster1")]
+now.meta1 <- as.data.frame(table(tumor, useNA = "ifany"), responseName = "N")
+now.meta1 <- now.meta1[now.meta1$N > 0, , drop = FALSE]
+now.meta1$per <- now.meta1$N / ave(now.meta1$N, now.meta1$Patient, FUN = sum)
+now.meta2=reshape2::dcast(now.meta1[now.meta1$recluster1%in% c('CD4_FOXP3','Epithelial'),],Patient~recluster1, value.var='per')
 now.meta2[,2]=now.meta2[,2]*100;now.meta2[,3]=now.meta2[,3]*100
 p=ggplot(now.meta2,aes(x=CD4_FOXP3,y=Epithelial))+geom_point(size=3,shape=19,color='blue',alpha=0.5)+mytheme+stat_smooth(method = lm,color='lightblue')+ylim(-5,90)
 ggsave(paste0(save.pic,'Figure2-col1.pdf'),p,height = 3.5,width=3.5)
@@ -411,7 +411,7 @@ shapiro.test(now.meta2[,2])
 shapiro.test(now.meta2[,3]) 
 
 
-now.meta2=dcast(now.meta1[now.meta1$recluster1%in% c('CD4_CXCL13','Epithelial'),],Patient~recluster1)
+now.meta2=reshape2::dcast(now.meta1[now.meta1$recluster1%in% c('CD4_CXCL13','Epithelial'),],Patient~recluster1, value.var='per')
 now.meta2[,2]=now.meta2[,2]*100;now.meta2[,3]=now.meta2[,3]*100
 p=ggplot(now.meta2,aes(x=CD4_CXCL13,y=Epithelial))+geom_point(size=3,shape=19,color='blue',alpha=0.5)+mytheme+stat_smooth(method = lm,color='lightblue')+ylim(-5,100)
 ggsave(paste0(save.pic,'Figure2-col2.pdf'),p,height = 3.5,width=3.5)
@@ -419,7 +419,7 @@ cor.test(now.meta2[,2],now.meta2[,3],method = 'spearman')
 
 
 
-now.meta2=dcast(now.meta1[now.meta1$recluster1%in% c('CD4_FOXP3','CD4_GZMA'),],Patient~recluster1)
+now.meta2=reshape2::dcast(now.meta1[now.meta1$recluster1%in% c('CD4_FOXP3','CD4_GZMA'),],Patient~recluster1, value.var='per')
 now.meta2[,2]=now.meta2[,2]*100;now.meta2[,3]=now.meta2[,3]*100
 p=ggplot(now.meta2,aes(x=CD4_FOXP3,y=CD4_GZMA))+geom_point(size=3,shape=19,color='blue',alpha=0.5)+mytheme+stat_smooth(method = lm,color='lightblue')+ylim(-2,7.5)
 ggsave(paste0(save.pic,'Figure2-col3.pdf'),p,height = 3.5,width=3.5)
@@ -428,14 +428,14 @@ cor.test(now.meta2[,2],now.meta2[,3])
 shapiro.test(now.meta2[,3]) 
 
 
-now.meta2=dcast(now.meta1[now.meta1$recluster1%in% c('CD4_CXCL13','CD4_GZMA'),],Patient~recluster1)
+now.meta2=reshape2::dcast(now.meta1[now.meta1$recluster1%in% c('CD4_CXCL13','CD4_GZMA'),],Patient~recluster1, value.var='per')
 now.meta2[,2]=now.meta2[,2]*100;now.meta2[,3]=now.meta2[,3]*100
 p=ggplot(now.meta2,aes(x=CD4_CXCL13,y=CD4_GZMA))+geom_point(size=3,shape=19,color='blue',alpha=0.5)+mytheme+stat_smooth(method = lm,color='lightblue')+ylim(-2,7.5)
 ggsave(paste0(save.pic,'Figure2-col4.pdf'),p,height = 3.5,width=3.5)
 cor.test(now.meta2[,2],now.meta2[,3],method = 'spearman')
 
 
-now.meta2=dcast(now.meta1[now.meta1$recluster1%in% c('CD8_CXCL13','Epithelial'),],Patient~recluster1)
+now.meta2=reshape2::dcast(now.meta1[now.meta1$recluster1%in% c('CD8_CXCL13','Epithelial'),],Patient~recluster1, value.var='per')
 now.meta2[,2]=now.meta2[,2]*100;now.meta2[,3]=now.meta2[,3]*100
 p=ggplot(now.meta2,aes(x=CD8_CXCL13,y=Epithelial))+geom_point(size=3,shape=19,color='blue',alpha=0.5)+mytheme+stat_smooth(method = lm,color='lightblue')+ylim(-5,90)
 ggsave(paste0(save.pic,'Figure2Aadd-col5.pdf'),p,height = 3.5,width=3.5)
@@ -444,14 +444,14 @@ cor.test(now.meta2[,2],now.meta2[,3],method = 'spearman')
 
 shapiro.test(now.meta2[,2]) 
 
-now.meta2=dcast(now.meta1[now.meta1$recluster1%in% c('CD8_ZNF683','Epithelial'),],Patient~recluster1)
+now.meta2=reshape2::dcast(now.meta1[now.meta1$recluster1%in% c('CD8_ZNF683','Epithelial'),],Patient~recluster1, value.var='per')
 now.meta2[,2]=now.meta2[,2]*100;now.meta2[,3]=now.meta2[,3]*100
 p=ggplot(now.meta2,aes(x=CD8_ZNF683,y=Epithelial))+geom_point(size=3,shape=19,color='blue',alpha=0.5)+mytheme+stat_smooth(method = lm,color='lightblue')+ylim(-5,50)
 ggsave(paste0(save.pic,'Figure2add-col6.pdf'),p,height = 3.5,width=3.5)
 cor.test(now.meta2[,2],now.meta2[,3],method = 'spearman')
 
 
-now.meta2=dcast(now.meta1[now.meta1$recluster1%in% c('CD8_CXCL13','CD8_GZMK'),],Patient~recluster1)
+now.meta2=reshape2::dcast(now.meta1[now.meta1$recluster1%in% c('CD8_CXCL13','CD8_GZMK'),],Patient~recluster1, value.var='per')
 now.meta2[,2]=now.meta2[,2]*100;now.meta2[,3]=now.meta2[,3]*100
 p=ggplot(now.meta2,aes(x=CD8_CXCL13,y=CD8_GZMK))+geom_point(size=3,shape=19,color='blue',alpha=0.5)+mytheme+stat_smooth(method = lm,color='lightblue')+ylim(-2,7.5)
 ggsave(paste0(save.pic,'Figure2add-col7.pdf'),p,height = 3.5,width=3.5)
@@ -459,7 +459,7 @@ cor.test(now.meta2[,2],now.meta2[,3],method = 'spearman')
 
 shapiro.test(now.meta2[,3]) 
 
-now.meta2=dcast(now.meta1[now.meta1$recluster1%in% c('CD8_ZNF683','CD8_GZMK'),],Patient~recluster1)
+now.meta2=reshape2::dcast(now.meta1[now.meta1$recluster1%in% c('CD8_ZNF683','CD8_GZMK'),],Patient~recluster1, value.var='per')
 now.meta2[,2]=now.meta2[,2]*100;now.meta2[,3]=now.meta2[,3]*100
 p=ggplot(now.meta2,aes(x=CD8_ZNF683,y=CD8_GZMK))+geom_point(size=3,shape=19,color='blue',alpha=0.5)+mytheme+stat_smooth(method = lm,color='lightblue')+ylim(-2,7.5)
 ggsave(paste0(save.pic,'Figure2add-col8.pdf'),p,height = 3.5,width=3.5)
@@ -578,16 +578,16 @@ plot(fit, label = TRUE)
 dev.off()
 
 
-coef.min = coef(cvfit, s = "lambda.min")  %>% as.data.frame() %>% dplyr::mutate(gene=rownames(.))
-coef.min = coef.min[coef.min$`1`!=0,]
-now.survival.ph=survival.ph[,c("X_OS","X_EVENT")] %>% dplyr::mutate(Gene= as.matrix(survival.ph[,coef.min$gene]) %*% -coef.min[,1] %>% as.numeric() ) %>% {rownames(.)=survival.ph$sample;.}
+coef.min = as.matrix(coef(cvfit, s = "lambda.min"))
+coef.min = data.frame(weight = coef.min[, 1], gene = rownames(coef.min), stringsAsFactors = FALSE)
+coef.min = coef.min[coef.min$weight != 0, , drop = FALSE]
+if (!nrow(coef.min)) stop("No nonzero Cox coefficients at lambda.min.")
+now.survival.ph <- data.frame(survival.ph[, c("X_OS", "X_EVENT")], Gene = as.numeric(as.matrix(survival.ph[, coef.min$gene, drop = FALSE]) %*% (-coef.min$weight)), row.names = rownames(survival.ph))
 res.cut <- surv_cutpoint(now.survival.ph, time = "X_OS", event = "X_EVENT",variables = 'Gene')
 res.cat <- surv_categorize(res.cut)
 fit <- survfit(Surv(X_OS, X_EVENT) ~ Gene, data = res.cat)
 p=ggsurvplot(fit, data = res.cat,conf.int = TRUE,title='Risk score',pval = TRUE,legend.labs = c("High","Low"),legend = c(0.8,0.75),palette=c('orange','blue'), risk.table = TRUE) 
 ggsave(paste0(save.pic,'Figure4-Exp-survival-afterlasso.pdf'), plot = print(p), width =4, height =5, units ='in')
-
-
 coxph(Surv(X_OS, X_EVENT) ~ Gene, data = res.cat) %>% summary()
 res.cat$Gene %>% table()
 
@@ -616,7 +616,7 @@ write.csv(survival.ziwei,paste0(save.data,'survival.ziwei.csv'),col.names = T,ro
 
 
 ###---High vs low ----
-Immunetalkscore=data.frame(row.names = rownames(survival.ph),score=as.matrix(survival.ph[,coef.min$gene]) %*% -coef.min[,1] %>% as.numeric())
+Immunetalkscore=data.frame(row.names = rownames(survival.ph),score=as.numeric(as.matrix(survival.ph[, coef.min$gene, drop = FALSE]) %*% (-coef.min$weight)))
 Immunetalkscore[Immunetalkscore$score > quantile(Immunetalkscore$score,probs = c(0.5)),'Group']='High'
 Immunetalkscore[Immunetalkscore$score < quantile(Immunetalkscore$score,probs = c(0.5)) | Immunetalkscore$score == quantile(Immunetalkscore$score,probs = c(0.5)),'Group']='Low'
 Immunetalkscore =Immunetalkscore %>% dplyr::arrange(Group)
@@ -773,7 +773,7 @@ return(c(x,pval))
 ) %>% t() %>% data.frame() %>% {.[,2]=as.character(.[,2]) %>% as.numeric();.} %>% {.[.[,2]<0.05,]}
 
 immune=data.frame(Group=Immunetalkscore[rownames(immune),'Group'] , immune[,rownames(nouse)[c(1:52)]] ) 
-immune=melt(immune,ID='Group' )
+immune=reshape2::melt(immune, id.vars='Group')
 immune$Group = as.factor(immune$Group ) %>% {factor(.,levels = c('Low','High'))}
 p=ggplot(immune,aes(x=variable,y=value,fill=Group))+geom_boxplot()+mytheme+ylim(-2,12)+scale_fill_manual(values=c('aquamarine','lightsalmon'))+
   theme(legend.position = 'none')+theme(axis.title.x = element_blank())+labs(y='Signature Score')+
@@ -796,7 +796,7 @@ return(c(x,pval))
 nouse=nouse[1:11,]
 
 cibersort=data.frame(Group=Immunetalkscore[rownames(cibersort),'Group'] , cibersort[,rownames(nouse)] ) 
-cibersort=melt(cibersort,ID='Group' )
+cibersort=reshape2::melt(cibersort, id.vars='Group')
 cibersort$Group = as.factor(cibersort$Group ) %>% {factor(.,levels = c('Low','High'))}
 p=ggplot(cibersort,aes(x=variable,y=value,fill=Group))+geom_boxplot()+mytheme+ylim(-0.2,1)+scale_fill_manual(values=c('aquamarine','lightsalmon'))+
   theme(axis.title.x = element_blank())+labs(y='Signature Score')+
@@ -822,7 +822,7 @@ return(c(x,pval))
 
 
 TIMER=data.frame(Group=Immunetalkscore[rownames(TIMER),'Group'] , TIMER[,rownames(nouse)] ) 
-TIMER=melt(TIMER,ID='Group' )
+TIMER=reshape2::melt(TIMER, id.vars='Group')
 TIMER$Group = as.factor(TIMER$Group ) %>% {factor(.,levels = c('Low','High'))}
 p=ggplot(TIMER,aes(x=variable,y=value,fill=Group))+geom_boxplot()+mytheme+ylim(-0.2,1)+scale_fill_manual(values=c('aquamarine','lightsalmon'))+
   theme(axis.title.x = element_blank())+labs(y='Signature Score')+
@@ -865,7 +865,7 @@ return(c(x,pval))
 
 
 MCP_counter=data.frame(Group=Immunetalkscore[rownames(MCP_counter),'Group'] ,MCP_counter[,rownames(nouse)] ) 
-MCP_counter=melt(MCP_counter,ID='Group' )
+MCP_counter=reshape2::melt(MCP_counter, id.vars='Group')
 MCP_counter$Group = as.factor(MCP_counter$Group ) %>% {factor(.,levels = c('Low','High'))}
 p=ggplot(MCP_counter,aes(x=variable,y=value,fill=Group))+geom_boxplot()+mytheme+ylim(-0.2,6)+scale_fill_manual(values=c('aquamarine','lightsalmon'))+
   theme(axis.title.x = element_blank())+labs(y='Signature Score')+
@@ -891,7 +891,7 @@ return(c(x,pval))
 ) %>% t() %>% data.frame()%>% {.[,2]=as.character(.[,2]) %>% as.numeric();.} %>% {.[.[,2]<0.05,]}
 
 xcell=data.frame(Group=Immunetalkscore[rownames(xcell),'Group'] ,xcell[,rownames(nouse)] ) 
-xcell=melt(xcell,ID='Group' )
+xcell=reshape2::melt(xcell, id.vars='Group')
 xcell$Group = as.factor(xcell$Group ) %>% {factor(.,levels = c('Low','High'))}
 xcell=xcell[xcell$variable %in% c('Adipocytes','CD4..memory.T.cells','CD4..Tem','CD8..naive.T.cells','CD8..T.cells','Endothelial.cells',
                                   'Fibroblasts','Epithelial.cells','Macrophages.M2','Melanocytes','Pericytes','Th2.cells','Tregs'),]
@@ -918,7 +918,7 @@ return(c(x,pval))
 ) %>% t() %>% data.frame()%>% {.[,2]=as.character(.[,2]) %>% as.numeric();.} %>% {.[.[,2]<0.05,]}
 
 ssgsea=data.frame(Group=Immunetalkscore[rownames(ssgsea),'Group'] ,ssgsea[,rownames(nouse)] ) 
-ssgsea=melt(ssgsea,ID='Group' )
+ssgsea=reshape2::melt(ssgsea, id.vars='Group')
 ssgsea$Group = as.factor(ssgsea$Group ) %>% {factor(.,levels = c('Low','High'))}
 p=ggplot(ssgsea,aes(x=variable,y=value,fill=Group))+geom_boxplot()+mytheme+ylim(-0.2,1)+scale_fill_manual(values=c('aquamarine','lightsalmon'))+
   theme(axis.title.x = element_blank())+labs(y='Signature Score')+
@@ -935,7 +935,7 @@ return(c(x,pval))
 ) %>% t() %>% data.frame() %>% {.[,2]=as.character(.[,2]) %>% as.numeric();.} %>% {.[.[,2]<0.05,]}
 
 epic=data.frame(Group=Immunetalkscore[rownames(epic),'Group'] ,epic[,rownames(nouse)] ) 
-epic=melt(epic,ID='Group' )
+epic=reshape2::melt(epic, id.vars='Group')
 epic$Group = as.factor(epic$Group ) %>% {factor(.,levels = c('Low','High'))}
 
 epic$variable=as.factor(epic$variable) %>% {factor(.,levels =c('mRNAProportions.CAFs','mRNAProportions.Endothelial','mRNAProportions.CD4_Tcells','mRNAProportions.CD8_Tcells','mRNAProportions.NKcells','mRNAProportions.Bcells','mRNAProportions.Macrophages','mRNAProportions.otherCells') )}
@@ -959,7 +959,7 @@ return(c(x,pval))
 ) %>% t() %>% data.frame() %>% {.[,2]=as.character(.[,2]) %>% as.numeric();.} %>% {.[.[,2]<0.05,]}
 
 Quantiseq=data.frame(Group=Immunetalkscore[rownames(Quantiseq),'Group'] ,Quantiseq[,rownames(nouse)] ) 
-Quantiseq=melt(Quantiseq,ID='Group' )
+Quantiseq=reshape2::melt(Quantiseq, id.vars='Group')
 Quantiseq$Group = as.factor(Quantiseq$Group ) %>% {factor(.,levels = c('Low','High'))}
 p=ggplot(Quantiseq,aes(x=variable,y=value,fill=Group))+geom_boxplot()+mytheme+ylim(0,0.25)+scale_fill_manual(values=c('aquamarine','lightsalmon'))+
   theme(axis.title.x = element_blank())+labs(y='Signature Score')+
@@ -975,7 +975,7 @@ TCRclone=TCRclone[TCRclone$Sample_ID %in% rownames(Immunetalkscore) ,]
 TCRclone=TCRclone[!duplicated(TCRclone$Sample_ID),]
 rownames(TCRclone)=TCRclone$Sample_ID
 TCRclone1=data.frame(Group=Immunetalkscore[rownames(TCRclone),'Group'] ,TCRclone[,c("shannon")] ) 
-TCRclone1=melt(TCRclone1,ID='Group' )
+TCRclone1=reshape2::melt(TCRclone1, id.vars='Group')
 TCRclone1$Group = as.factor(TCRclone1$Group ) %>% {factor(.,levels = c('Low','High'))}
 p=ggplot(TCRclone1,aes(x=variable,y=value,fill=Group))+geom_boxplot()+mytheme+ylim(-0.2,6)+scale_fill_manual(values=c('aquamarine','lightsalmon'))+
   theme(axis.title.x = element_blank())+labs(y='Signature Score')+
@@ -983,7 +983,7 @@ p=ggplot(TCRclone1,aes(x=variable,y=value,fill=Group))+geom_boxplot()+mytheme+yl
 ggsave(paste0(save.pic,'Figure5-TCR_clone_shannon.pdf'),p,height = 4,width=3)
 
 TCRclone2=data.frame(Group=Immunetalkscore[rownames(TCRclone),'Group'] ,TCRclone[,c("numClones")] ) 
-TCRclone2=melt(TCRclone2,ID='Group' )
+TCRclone2=reshape2::melt(TCRclone2, id.vars='Group')
 TCRclone2$Group = as.factor(TCRclone2$Group ) %>% {factor(.,levels = c('Low','High'))}
 p=ggplot(TCRclone2,aes(x=variable,y=value,fill=Group))+geom_boxplot()+mytheme+ylim(-0.2,60)+scale_fill_manual(values=c('aquamarine','lightsalmon'))+
   theme(axis.title.x = element_blank())+labs(y='Signature Score')+

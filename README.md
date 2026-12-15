@@ -8,7 +8,7 @@ This repository contains the R scripts for reference. The analyses start from pr
 
 ## Tumor-specific T cell score (TSTS)
 
-[Analysis.R](Analysis.R#L568-L588) fits a LASSO Cox model with `glmnet`. It retains the nonzero coefficients at `lambda.min` and reverses their signs when calculating TSTS. Repeating the fit on another cohort can change both the selected genes and their weights.
+[Analysis.R](Analysis.R#L568-L590) fits a LASSO Cox model with `glmnet`. It retains the nonzero coefficients at `lambda.min` and reverses their signs when calculating TSTS. Repeating the fit on another cohort can change both the selected genes and their weights.
 
 The survival plot and the immune analyses use different cutoffs.
 
@@ -28,8 +28,6 @@ The survival plot and the immune analyses use different cutoffs.
 | [Immune profiles](Analysis.R#L700-L969) | Comparisons using precomputed immune signatures and cell abundance estimates |
 | [T cell receptors and lymphoid structures](Analysis.R#L971-L1006) | TCR diversity and the correlation between TSTS and a tertiary lymphoid structure signature |
 
-For the all-cell heatmap and the `CD4_FOXP3` correlation, the [cluster means](Analysis.R#L281-L293) and [patient-level cell fractions](Analysis.R#L397-L408) are calculated at lines 284 and 401. Use those intermediate tables to inspect the values before the later assignments on lines 285–288 and 404.
-
 ## Data and R objects
 
 The study used data from [GSE131907](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE131907), [GSE207422](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE207422) and TCGA lung adenocarcinoma (TCGA-LUAD). See [Methods, section 4.1](https://pmc.ncbi.nlm.nih.gov/articles/PMC10999884/) for the other cohorts. The processed Seurat objects, expression matrices, survival tables and immune estimates are not included here.
@@ -41,3 +39,9 @@ The code assumes `main.path`, `save.data` and `save.pic` are set in the R sessio
 ## Helper functions
 
 [Roeforcol.R](Roeforcol.R) computes observed-to-expected ratios. [densitypic.R](densitypic.R) plots cell densities and [modify_vlnplot.R](modify_vlnplot.R) defines `StackedVlnPlot`. The repository also includes [Delete.recluster.R](Delete.recluster.R) for reclustering and [Monoclepic.R](Monoclepic.R) for trajectory analysis.
+
+## Code revisions
+
+The [all-cell heatmap](Analysis.R#L281-L293) and the [CD4_FOXP3 correlation](Analysis.R#L397-L408) now use the calculated cluster means and patient fractions directly. This removes the [cell-type swaps](https://github.com/liuxuefei99/LungTSTS/blob/a9727d1fe67979bf0f4b28fae6252295bc206d56/Analysis.R#L281-L293) and the [row-specific offset](https://github.com/liuxuefei99/LungTSTS/blob/a9727d1fe67979bf0f4b28fae6252295bc206d56/Analysis.R#L397-L408) in the earlier code. The Cox model section reads nonzero weights by gene name regardless of the coefficient column label.
+
+Checks used simulated inputs. The impact of these code changes on the study results has not been evaluated.
